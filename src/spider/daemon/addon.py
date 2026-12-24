@@ -10,6 +10,7 @@ import time
 
 from mitmproxy import http
 
+from .. import config
 from .common import EventBus
 from .patch import PatchError, apply_patch
 from .rules import RuleEngine
@@ -49,6 +50,18 @@ class SpiderAddon:
     # ------------------------------------------------------------ hooks
     async def request(self, flow: http.HTTPFlow) -> None:
         req = flow.request
+        if req.pretty_host == "spider.cert":
+            p = config.ca_cert_path()
+            if p.exists():
+                flow.response = http.Response.make(
+                    200,
+                    p.read_bytes(),
+                    {
+                        "content-type": "application/x-x509-ca-cert",
+                        "content-disposition": 'attachment; filename="spider-ca-cert.crt"',
+                    },
+                )
+                return
         path, _, query = req.path.partition("?")
         try:
             rule = self.engine.find_match(

@@ -7,6 +7,7 @@ import base64
 import json
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from .. import __version__, config
+from . import setup as setup_mod
 from .common import EventBus, flow_detail, flow_pred, header_value, match_spec_pred, sql_filters, summary
 from .rules import RuleEngine, RuleError
 from .store import Store
@@ -36,6 +38,8 @@ class AppState:
     proxy_port: int = config.DEFAULT_PROXY_PORT
     api_host: str = config.DEFAULT_HOST
     api_port: int = config.DEFAULT_API_PORT
+    cert_port: int = config.DEFAULT_CERT_PORT
+    set_lan_enabled: Callable[[bool], str] | None = None
     started_at: float = field(default_factory=time.time)
 
 
@@ -355,7 +359,79 @@ def create_app(state: AppState) -> Starlette:
         p = config.ca_cert_path()
         if not p.exists():
             return err("NOT_FOUND", "CA certificate not generated yet", 404)
-        return FileResponse(p, media_type="application/x-x509-ca-cert", filename="spider-ca-cert.pem")
+        return FileResponse(p, media_type="application/x-x509-ca-cert", filename="spider-ca-cert.crt")
+
+    # ------------------------------------------------------------ setup & phone wizard
+    async def setup_info(request: Request):
+        lan_ip = setup_mod.detect_lan_ip()
+        sp = setup_mod.sysproxy_status(state.proxy_port)
+        cert_url = f"http://{lan_ip}:{state.cert_port}/" if state.cert_port else None
+        return JSONResponse(
+            {
+                "lan_ip": lan_ip,
+                "proxy_host": state.proxy_host,
+                "proxy_port": state.proxy_port,
+                "lan_enabled": state.proxy_host in ("0.0.0.0", "::"),
+                "sysproxy": sp,
+                "cert_port": state.cert_port,
+                "cert_url": cert_url,
+                "cert_path": str(config.ca_cert_path()),
+                "adb_devices": setup_mod.adb_devices(),
+            }
+        )
+
+    async def setup_qr(request: Request):
+        lan_ip = setup_mod.detect_lan_ip()
+        target = f"http://{lan_ip}:{state.cert_port}/" if state.cert_port else f"http://{lan_ip}:{state.proxy_port}"
+        svg = setup_mod.make_qr_svg(target)
+        return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-cache"})
+
+    async def setup_sysproxy(request: Request):
+        payload = await read_json(request)
+        enabled = bool(payload.get("enabled"))
+        try:
+            res = setup_mod.toggle_sysproxy(enabled, host="127.0.0.1", port=state.proxy_port)
+        except RuntimeError as e:
+            return err("UNSUPPORTED", str(e))
+        return JSONResponse(res)
+
+    async def setup_lan(request: Request):
+        payload = await read_json(request)
+        enabled = bool(payload.get("enabled"))
+        if not state.set_lan_enabled:
+            return err("UNSUPPORTED", "dynamic listen host switch not available")
+        host = state.set_lan_enabled(enabled)
+        return JSONResponse({"lan_enabled": enabled, "proxy_host": host, "proxy_port": state.proxy_port})
+
+    async def setup_cert_install(request: Request):
+        try:
+            res = setup_mod.install_macos_cert()
+        except RuntimeError as e:
+            return err("CERT_INSTALL_FAILED", str(e))
+        return JSONResponse(res)
+
+    async def setup_adb_push(request: Request):
+        payload = await read_json(request)
+        serial = payload.get("serial")
+        if not serial:
+            return err("BAD_REQUEST", "serial is required")
+        try:
+            res = setup_mod.adb_push_cert(serial)
+        except RuntimeError as e:
+            return err("ADB_FAILED", str(e))
+        return JSONResponse(res)
+
+    async def setup_adb_reverse(request: Request):
+        payload = await read_json(request)
+        serial = payload.get("serial")
+        if not serial:
+            return err("BAD_REQUEST", "serial is required")
+        enabled = bool(payload.get("enabled", True))
+        try:
+            res = setup_mod.adb_reverse_proxy(serial, state.proxy_port, enabled)
+        except RuntimeError as e:
+            return err("ADB_FAILED", str(e))
+        return JSONResponse(res)
 
     # ------------------------------------------------------------ ui
     async def index(request: Request):
@@ -370,6 +446,13 @@ def create_app(state: AppState) -> Starlette:
         Route("/", index),
         Route("/api/v1/status", status),
         Route("/api/v1/cert", cert),
+        Route("/api/v1/setup", setup_info),
+        Route("/api/v1/setup/qr", setup_qr),
+        Route("/api/v1/setup/sysproxy", setup_sysproxy, methods=["POST"]),
+        Route("/api/v1/setup/lan", setup_lan, methods=["POST"]),
+        Route("/api/v1/setup/cert-install", setup_cert_install, methods=["POST"]),
+        Route("/api/v1/setup/adb/push-cert", setup_adb_push, methods=["POST"]),
+        Route("/api/v1/setup/adb/reverse", setup_adb_reverse, methods=["POST"]),
         Route("/api/v1/flows", flows_list, methods=["GET"]),
         Route("/api/v1/flows", flows_clear, methods=["DELETE"]),
         Route("/api/v1/flows/stream", flows_stream),

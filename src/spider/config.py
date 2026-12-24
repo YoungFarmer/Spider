@@ -9,6 +9,7 @@ from pathlib import Path
 
 DEFAULT_PROXY_PORT = 8888
 DEFAULT_API_PORT = 9999
+DEFAULT_CERT_PORT = 9998
 DEFAULT_HOST = "127.0.0.1"
 INLINE_BODY_LIMIT = 64 * 1024
 DEFAULT_TTL = "30m"  # default ttl for rules created via CLI / MCP

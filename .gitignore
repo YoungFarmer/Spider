@@ -18,6 +18,10 @@ build/
 .vscode/
 .idea/
 
+# Desktop (Tauri)
+desktop/node_modules/
+desktop/src-tauri/target/
+
 # Local runtime / exported certs
 *.pem
 *.crt
