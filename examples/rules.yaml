@@ -1,0 +1,26 @@
+# Example Spider mock rules
+# Load with: spider mock load examples/rules.yaml
+rules:
+  - name: mock-user-vip
+    match:
+      method: GET
+      url: "*://api.example.com/v1/user/*"
+    action:
+      type: patch
+      ops:
+        - ".data.vip = true"
+        - "del(.data.ads)"
+    times: 3
+    ttl: 30m
+
+  - name: mock-order-error
+    match:
+      method: POST
+      url: "*/v1/order"
+    action:
+      type: error
+      status: 500
+      body_json:
+        code: 50001
+        msg: "simulated upstream error"
+    ttl: 10m

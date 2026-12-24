@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spider — Network Proxy & Mock Console</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">🕷️</span>
+      <span class="brand-name">Spider</span>
+      <span id="sse-dot" class="dot" title="SSE stream status"></span>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="flows">
+        Flows <span id="tab-flows-count" class="pill">0</span>
+      </button>
+      <button class="tab" data-tab="rules">
+        Mock Rules <span id="tab-rules-count" class="pill pill-accent">0</span>
+      </button>
+    </nav>
+
+    <div class="status-meta">
+      <button id="btn-copy-proxy" class="chip" title="Click to copy proxy address">
+        Proxy: <code id="proxy-addr">127.0.0.1:8888</code>
+      </button>
+      <button id="btn-cert-guide" class="btn btn-ghost btn-sm">Cert &amp; Setup</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- ==================== FLOWS VIEW ==================== -->
+    <section id="view-flows" class="view active">
+      <div class="toolbar">
+        <input id="f-q" type="search" class="input grow" placeholder="Filter URL / host / path..." />
+        <select id="f-method" class="select">
+          <option value="">All Methods</option>
+          <option>GET</option>
+          <option>POST</option>
+          <option>PUT</option>
+          <option>PATCH</option>
+          <option>DELETE</option>
+          <option>OPTIONS</option>
+        </select>
+        <select id="f-status" class="select">
+          <option value="">All Status</option>
+          <option value="2xx">2xx</option>
+          <option value="3xx">3xx</option>
+          <option value="4xx">4xx</option>
+          <option value="5xx">5xx</option>
+          <option value="error">Error</option>
+        </select>
+        <label class="toggle-inline">
+          <input id="f-mocked" type="checkbox" />
+          <span>Mocked only</span>
+        </label>
+        <button id="btn-pause" class="btn btn-ghost btn-sm">Pause</button>
+        <button id="btn-clear-flows" class="btn btn-danger-ghost btn-sm">Clear Flows</button>
+      </div>
+
+      <div class="split">
+        <div class="pane pane-list">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th style="width:54px">ID</th>
+                <th style="width:66px">Method</th>
+                <th style="width:62px">Status</th>
+                <th>URL</th>
+                <th style="width:74px">Mock</th>
+                <th style="width:68px" class="num">Time</th>
+                <th style="width:68px" class="num">Size</th>
+              </tr>
+            </thead>
+            <tbody id="flows-tbody"></tbody>
+          </table>
+          <div id="flows-empty" class="empty-state hidden">
+            No flows captured yet. Send HTTP/HTTPS traffic through <code id="empty-proxy">127.0.0.1:8888</code>.
+          </div>
+        </div>
+
+        <aside id="flow-detail" class="pane pane-detail">
+          <div class="empty-state">Select a flow to inspect request, response, or create a mock rule.</div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== RULES VIEW ==================== -->
+    <section id="view-rules" class="view">
+      <div class="toolbar">
+        <button id="btn-new-rule" class="btn btn-primary btn-sm">+ New Mock Rule</button>
+        <input id="r-group" type="search" class="input" style="width:170px" placeholder="Filter group..." />
+        <select id="r-status" class="select">
+          <option value="">All Status</option>
+          <option value="active">Active</option>
+          <option value="disabled">Disabled</option>
+          <option value="exhausted">Exhausted</option>
+          <option value="expired">Expired</option>
+        </select>
+        <div class="spacer"></div>
+        <button id="btn-disable-all" class="btn btn-ghost btn-sm">Disable All</button>
+        <button id="btn-clear-rules" class="btn btn-danger btn-sm">Emergency Stop: Clear All Mocks</button>
+      </div>
+
+      <div class="pane-full">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th style="width:54px">ID</th>
+              <th style="width:110px">Group</th>
+              <th style="width:86px">Status</th>
+              <th style="width:64px">Source</th>
+              <th style="width:46px">Pri</th>
+              <th>Match</th>
+              <th>Action</th>
+              <th style="width:74px">Hits</th>
+              <th style="width:66px">TTL</th>
+              <th style="width:185px">Controls</th>
+            </tr>
+          </thead>
+          <tbody id="rules-tbody"></tbody>
+        </table>
+        <div id="rules-empty" class="empty-state hidden">
+          No mock rules configured. Create one here or via <code>spider mock add</code> / MCP.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== RULE EDITOR MODAL ==================== -->
+  <div id="rule-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close="rule-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="rule-modal-title">New Mock Rule</h3>
+        <button class="icon-btn" data-close="rule-modal">&times;</button>
+      </div>
+      <form id="rule-form" class="modal-body">
+        <input type="hidden" id="rf-id" />
+        <div class="grid-2">
+          <div class="grid-2">
+            <label class="field">
+              <span>Name (optional)</span>
+              <input id="rf-name" class="input" placeholder="e.g. case-1-vip" />
+            </label>
+            <label class="field">
+              <span>Group (optional)</span>
+              <input id="rf-group" class="input" placeholder="e.g. exitRecommend" />
+            </label>
+          </div>
+          <div class="grid-3">
+            <label class="field">
+              <span>Priority</span>
+              <input id="rf-priority" type="number" class="input" value="0" />
+            </label>
+            <label class="field">
+              <span>Max Hits</span>
+              <input id="rf-times" type="number" min="1" class="input" placeholder="∞" />
+            </label>
+            <label class="field">
+              <span>TTL</span>
+              <input id="rf-ttl" class="input" value="30m" placeholder="30m / 0" />
+            </label>
+          </div>
+        </div>
+
+        <fieldset class="fieldset">
+          <legend>Match Condition</legend>
+          <div class="row-gap">
+            <select id="rf-method" class="select" style="width:110px">
+              <option value="*">* (Any)</option>
+              <option>GET</option>
+              <option>POST</option>
+              <option>PUT</option>
+              <option>PATCH</option>
+              <option>DELETE</option>
+            </select>
+            <input id="rf-url" class="input grow" required placeholder="*://api.example.com/v1/user/* or /api/v1/user/*" />
+          </div>
+          <div class="grid-2" style="margin-top:8px">
+            <label class="field">
+              <span>Match Query (JSON, optional)</span>
+              <input id="rf-mquery" class="input mono" placeholder='{"page": "1"}' />
+            </label>
+            <label class="field">
+              <span>Match Headers (JSON, optional)</span>
+              <input id="rf-mheader" class="input mono" placeholder='{"X-Env": "test"}' />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="fieldset">
+          <legend>Action</legend>
+          <div class="row-gap">
+            <select id="rf-type" class="select" style="width:150px">
+              <option value="replace">Replace Response</option>
+              <option value="patch">Patch Real JSON</option>
+              <option value="error">Return Error</option>
+              <option value="fault">Network Fault</option>
+            </select>
+            <label class="field inline-field" id="wrap-status">
+              <span>Status</span>
+              <input id="rf-status" type="number" class="input" value="200" style="width:84px" />
+            </label>
+            <label class="field inline-field" id="wrap-fault" style="display:none">
+              <span>Kind</span>
+              <select id="rf-fault" class="select">
+                <option value="delay">delay</option>
+                <option value="timeout">timeout</option>
+                <option value="reset">reset</option>
+              </select>
+            </label>
+            <label class="field inline-field">
+              <span>Delay (ms)</span>
+              <input id="rf-delay" type="number" min="0" class="input" placeholder="0" style="width:92px" />
+            </label>
+          </div>
+
+          <div id="pane-replace" style="margin-top:10px">
+            <label class="field">
+              <span>Response Headers (JSON, optional)</span>
+              <input id="rf-headers" class="input mono" placeholder='{"Content-Type": "application/json"}' />
+            </label>
+            <label class="field" style="margin-top:8px">
+              <div class="field-head">
+                <span>Response Body</span>
+                <button type="button" id="btn-fmt-json" class="link-btn">Format JSON</button>
+              </div>
+              <textarea id="rf-body" class="textarea mono" rows="8" placeholder='{"code": 0, "data": {}}'></textarea>
+            </label>
+          </div>
+
+          <div id="pane-patch" style="margin-top:10px;display:none">
+            <label class="field">
+              <span>Patch Operations (one per line)</span>
+              <textarea id="rf-ops" class="textarea mono" rows="4" placeholder=".data.vip = true&#10;del(.data.ads)"></textarea>
+            </label>
+            <label class="field" style="margin-top:8px">
+              <span>JSON Merge Patch (optional JSON object)</span>
+              <textarea id="rf-merge" class="textarea mono" rows="3" placeholder='{"data": {"vip": true}}'></textarea>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="rf-error" class="form-error hidden"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="rule-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Rule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== CERT & SETUP MODAL ==================== -->
+  <div id="cert-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close="cert-modal"></div>
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3>CA Certificate &amp; Proxy Setup</h3>
+        <button class="icon-btn" data-close="cert-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Configure your client, browser, or test runner to route traffic through Spider:</p>
+        <pre id="setup-cmds" class="code-block"></pre>
+        <div class="row-gap" style="margin-top:12px">
+          <a href="/api/v1/cert" class="btn btn-primary btn-sm" download="spider-ca-cert.pem">Download CA Certificate (.pem)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

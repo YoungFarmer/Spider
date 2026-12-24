@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+
+# Tools & caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+
+# OS & editor
+.DS_Store
+.vscode/
+.idea/
+
+# Local runtime / exported certs
+*.pem
+*.crt
+*.cer
+*.p12
+*.db
+*.db-wal
+*.db-shm
