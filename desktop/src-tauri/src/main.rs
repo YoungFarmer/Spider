@@ -55,71 +55,66 @@ fn find_project_venv_python() -> Option<PathBuf> {
     None
 }
 
+fn spawn_cmd(program: impl AsRef<std::ffi::OsStr>, args: &[&str]) -> Option<Child> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.spawn().ok()
+}
+
 fn spawn_daemon() -> Option<Child> {
-    // 1. Packaged sidecar next to executable (for standalone release builds)
+    let port_s = PROXY_PORT.to_string();
+    let api_s = API_PORT.to_string();
+    let daemon_args = ["--listen-host", "0.0.0.0", "--port", &port_s, "--api-port", &api_s];
+
+    // 1. Packaged Tauri sidecar next to executable (for standalone release builds)
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            let sidecar = dir.join("spider-daemon");
+            let sidecar_name = if cfg!(target_os = "windows") {
+                "spider-daemon.exe"
+            } else {
+                "spider-daemon"
+            };
+            let sidecar = dir.join(sidecar_name);
             if sidecar.exists() {
-                if let Ok(c) = Command::new(sidecar)
-                    .args([
-                        "--listen-host",
-                        "0.0.0.0",
-                        "--port",
-                        &PROXY_PORT.to_string(),
-                        "--api-port",
-                        &API_PORT.to_string(),
-                    ])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                {
+                if let Some(c) = spawn_cmd(sidecar, &daemon_args) {
                     return Some(c);
                 }
             }
         }
     }
 
-    // 2. Local project .venv Python
+    // 2. Local project .venv Python (dev fallback)
     if let Some(py) = find_project_venv_python() {
-        if let Ok(c) = Command::new(py)
-            .args([
-                "-m",
-                "spider.daemon.main",
-                "--listen-host",
-                "0.0.0.0",
-                "--port",
-                &PROXY_PORT.to_string(),
-                "--api-port",
-                &API_PORT.to_string(),
-            ])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
+        let mut args = vec!["-m", "spider.daemon.main"];
+        args.extend_from_slice(&daemon_args);
+        if let Some(c) = spawn_cmd(py, &args) {
             return Some(c);
         }
     }
 
     // 3. Fallback to global `spider` CLI on PATH
-    Command::new("spider")
-        .args([
+    spawn_cmd(
+        "spider",
+        &[
             "start",
             "--foreground",
             "--listen-host",
             "0.0.0.0",
             "--port",
-            &PROXY_PORT.to_string(),
+            &port_s,
             "--ui-port",
-            &API_PORT.to_string(),
-        ])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
+            &api_s,
+        ],
+    )
 }
 
 fn cleanup(state: &DaemonState) {

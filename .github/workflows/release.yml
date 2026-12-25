@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-14
+            bundles: dmg
+          - platform: windows-latest
+            bundles: nsis
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Python dependencies
+        run: uv sync --python 3.12
+
+      - name: Run unit tests
+        run: uv run pytest tests/unit -v
+
+      - name: Build standalone spider-daemon sidecar
+        run: uv run python scripts/build_sidecar.py
+
+      - name: Build Tauri desktop installer
+        working-directory: desktop
+        run: |
+          npm ci
+          npx tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: spider-${{ matrix.platform }}
+          path: |
+            desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/nsis/*.exe
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          body: |
+            ### Downloads
+            - **macOS (Apple Silicon)**: `Spider_*_aarch64.dmg`
+            - **Windows (x64)**: `Spider_*_x64-setup.exe`
+
+            > **macOS First Launch Note**: Because this open-source build is not yet notarized with an Apple Developer certificate, if macOS warns that the app is damaged or from an unidentified developer, run:
+            > ```bash
+            > xattr -cr /Applications/Spider.app
+            > ```
+            > and open Spider again.
+          files: |
+            artifacts/*.dmg
+            artifacts/*.exe

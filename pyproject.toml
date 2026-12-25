@@ -20,7 +20,7 @@ spider = "spider.cli.main:main"
 spider-mcp = "spider.mcp.server:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.10"]
 
 [build-system]
 requires = ["hatchling"]

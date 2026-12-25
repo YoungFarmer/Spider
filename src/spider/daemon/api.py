@@ -6,6 +6,7 @@ import asyncio
 import base64
 import json
 import os
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -24,7 +25,17 @@ from .common import EventBus, flow_detail, flow_pred, header_value, match_spec_p
 from .rules import RuleEngine, RuleError
 from .store import Store
 
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+def _resolve_static_dir() -> Path:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        p = Path(meipass) / "spider" / "static"
+        if p.exists():
+            return p
+    return Path(__file__).resolve().parent.parent / "static"
+
+
+STATIC_DIR = _resolve_static_dir()
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
 
 
