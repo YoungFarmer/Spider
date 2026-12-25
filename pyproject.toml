@@ -1,6 +1,6 @@
 [project]
 name = "spider"
-version = "0.1.0"
+version = "1.0.0"
 description = "Spider: Agent-first network interception & mock proxy with a built-in web UI"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

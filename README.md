@@ -30,7 +30,20 @@ Built as a single-process stack on `mitmproxy` + `Starlette` + `SQLite`, Spider 
 
 ## Quick Start
 
-### 1. Install
+### Option A: Download Desktop Installer (Zero Dependencies — Recommended)
+
+Download the prebuilt installer from [**GitHub Releases**](https://github.com/YoungFarmer/Spider/releases/latest) — no Python, `uv`, or Rust required:
+
+- **macOS (Apple Silicon)**: `Spider_1.0.0_aarch64.dmg`
+- **Windows (x64)**: `Spider_1.0.0_x64-setup.exe`
+
+> **macOS First Launch**: Since this open-source build is not yet notarized with an Apple Developer certificate, if macOS warns about an unidentified developer, run once:
+> ```bash
+> xattr -cr /Applications/Spider.app
+> ```
+> Then open `Spider.app`. It automatically launches the local proxy (`0.0.0.0:8888`) and control server (`:9999`), hides to the menu bar tray when closed, and cleans up the proxy + system proxy on **Quit Spider**. Press `Cmd + R` / `F5` inside the window to reload.
+
+### Option B: Run from Source (CLI / MCP / Development)
 
 Requires Python `3.11 – 3.13` and [`uv`](https://docs.astral.sh/uv/):
 
@@ -46,27 +59,22 @@ Optionally install `spider` and `spider-mcp` globally so agents can invoke them 
 uv tool install -e .
 ```
 
-### 2. Start the Proxy & Web Console
+Start the proxy and Web console:
 
 ```bash
 # Proxy on 127.0.0.1:8888, Web UI & Control API on http://127.0.0.1:9999
 uv run spider start --open
 ```
 
-### 3. Desktop App (Tauri 2, Optional)
-
-For a Charles-like double-click desktop experience with a menu bar tray (requires Rust and Node.js):
+To build the standalone desktop app locally (requires Rust & Node.js):
 
 ```bash
-cd desktop
-npm install
-npx tauri build --bundles app
+uv run python scripts/build_sidecar.py
+cd desktop && npm install && npx tauri build --bundles app
 open src-tauri/target/release/bundle/macos/Spider.app
 ```
 
-> `Spider.app` automatically launches the local proxy (`0.0.0.0:8888`) and control server (`:9999`), hides to the tray when closed, and cleans up the daemon + macOS system proxy on **Quit Spider**. Press `Cmd + R` / `F5` inside the window to reload.
-
-### 4. Trust the Root CA Certificate (for HTTPS)
+### Trust the Root CA Certificate (for HTTPS)
 
 ```bash
 # Print CA cert path

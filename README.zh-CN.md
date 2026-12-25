@@ -30,7 +30,20 @@ Spider 基于 `mitmproxy` + `Starlette` + `SQLite` 单进程构建，让 AI Agen
 
 ## 快速开始
 
-### 1. 安装依赖
+### 方式 A：直接下载桌面安装包（零依赖，开箱即用，推荐）
+
+前往 [**GitHub Releases**](https://github.com/YoungFarmer/Spider/releases/latest) 直接下载对应平台安装包，**无需安装 Python / `uv` / Rust**：
+
+- **macOS (Apple Silicon)**：`Spider_1.0.0_aarch64.dmg`
+- **Windows (x64)**：`Spider_1.0.0_x64-setup.exe`
+
+> **macOS 首次打开提示**：由于当前开源版本尚未使用 Apple Developer 证书公证，如系统提示“无法验证开发者”或“文件已损坏”，在终端执行一次即可：
+> ```bash
+> xattr -cr /Applications/Spider.app
+> ```
+> 打开 `Spider.app` 后会自动拉起本地代理（`0.0.0.0:8888`）与控制面板（`:9999`）；关闭窗口会最小化到右上角托盘，点托盘菜单 **Quit Spider** 退出时会自动停止代理并恢复 macOS 系统代理。窗口内支持 `Cmd + R` / `F5` 刷新。
+
+### 方式 B：从源码运行（CLI / MCP / 开发调试）
 
 需要 Python `3.11 ~ 3.13` 与 [`uv`](https://docs.astral.sh/uv/)：
 
@@ -46,31 +59,22 @@ uv sync
 uv tool install -e .
 ```
 
-### 2. 启动 Spider
+启动代理与 Web 控制台：
 
 ```bash
 # 默认代理端口 8888，Web UI & 控制 API 端口 9999
 uv run spider start --open
 ```
 
-启动后：
-- HTTP/HTTPS 代理：`http://127.0.0.1:8888`
-- Web 可视化页面：`http://127.0.0.1:9999`
-
-### 3. 启动桌面客户端（Tauri 2，可选）
-
-如需像 Charles 一样双击运行带菜单栏托盘的桌面软件（需要 Rust 与 Node.js）：
+如需在本地自行构建完整独立版桌面客户端（需 Rust 与 Node.js）：
 
 ```bash
-cd desktop
-npm install
-npx tauri build --bundles app
+uv run python scripts/build_sidecar.py
+cd desktop && npm install && npx tauri build --bundles app
 open src-tauri/target/release/bundle/macos/Spider.app
 ```
 
-> 桌面端启动时会自动拉起本地 Spider 代理（`0.0.0.0:8888`）与控制面板（`:9999`）；点击窗口关闭按钮会最小化到右上角托盘，点托盘菜单 **Quit Spider** 退出时会自动停止代理并恢复 macOS 系统代理。窗口内支持 `Cmd + R` / `F5` 刷新。
-
-### 4. 信任 HTTPS 根证书
+### 信任 HTTPS 根证书
 
 拦截 HTTPS 流量需要信任 Spider 生成的根 CA 证书：
 

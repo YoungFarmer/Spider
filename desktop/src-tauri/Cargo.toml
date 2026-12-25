@@ -1,6 +1,6 @@
 [package]
 name = "spider-desktop"
-version = "0.1.0"
+version = "1.0.0"
 description = "Spider Desktop — Agent-first network proxy & mock console"
 edition = "2021"
 
