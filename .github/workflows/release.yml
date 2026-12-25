@@ -83,6 +83,7 @@ jobs:
             > xattr -cr /Applications/Spider.app
             > ```
             > and open Spider again.
+          fail_on_unmatched_files: true
           files: |
-            artifacts/*.dmg
-            artifacts/*.exe
+            artifacts/**/*.dmg
+            artifacts/**/*.exe
